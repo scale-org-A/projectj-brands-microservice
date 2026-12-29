@@ -1,0 +1,49 @@
+version: '3.8'
+
+# Configuración para desarrollo local
+# Uso: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+services:
+  brands-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      # Para desarrollo, podríamos usar un Dockerfile.dev con hot-reload
+    environment:
+      # Modo desarrollo
+      SPRING_PROFILES_ACTIVE: dev
+      SPRING_JPA_SHOW_SQL: "true"
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      
+      # Habilitar Swagger en desarrollo
+      SPRINGDOC_SWAGGER_UI_ENABLED: "true"
+      
+      # Logging más verboso
+      LOGGING_LEVEL_COM_PROJECTJ_BRANDS: DEBUG
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY: DEBUG
+    ports:
+      - "8081:8081"
+      - "5005:5005"  # Puerto para debug remoto
+    volumes:
+      # Montar logs para verlos en host
+      - ./logs:/app/logs
+    command: >
+      sh -c "java 
+      -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
+      -Xms256m -Xmx512m
+      -jar app.jar"
+
+  brands-mysql:
+    ports:
+      - "3307:3306"
+    environment:
+      # En dev, más accesible para inspección
+      MYSQL_ROOT_PASSWORD: root123
+    volumes:
+      # Persistir datos en volumen nombrado (se mantiene entre reinicios)
+      - brands-mysql-data:/var/lib/mysql
+      # Opcional: scripts de inicialización
+      # - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+volumes:
+  brands-mysql-data:

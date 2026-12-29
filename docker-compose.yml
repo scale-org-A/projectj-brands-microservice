@@ -1,0 +1,72 @@
+version: '3.8'
+
+services:
+  # Base de datos MySQL para el microservicio
+  brands-mysql:
+    image: mysql:8.0
+    container_name: brands-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: projectj_brands
+      MYSQL_USER: brands_user
+      MYSQL_PASSWORD: brands_pass
+    ports:
+      - "3307:3306"  # Puerto diferente para no chocar con MySQL del monolito
+    volumes:
+      - brands-mysql-data:/var/lib/mysql
+    networks:
+      - brands-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # Microservicio de Marcas
+  brands-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: brands-service
+    environment:
+      # Spring Profile
+      SPRING_PROFILES_ACTIVE: dev
+      
+      # Database Configuration
+      SPRING_DATASOURCE_URL: jdbc:mysql://brands-mysql:3306/projectj_brands?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: brands_user
+      SPRING_DATASOURCE_PASSWORD: brands_pass
+      
+      # JPA Configuration
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_JPA_SHOW_SQL: "true"
+      
+      # JWT Configuration (MISMO secret que el monolito)
+      JWT_SECRET: default-secret-must-be-at-least-thirty-two-chars-long
+      JWT_EXPIRATION: 86400000
+      
+      # Java Options
+      JAVA_OPTS: -Xms256m -Xmx512m
+    ports:
+      - "8081:8081"
+    depends_on:
+      brands-mysql:
+        condition: service_healthy
+    networks:
+      - brands-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8081/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+
+volumes:
+  brands-mysql-data:
+    driver: local
+
+networks:
+  brands-network:
+    driver: bridge
